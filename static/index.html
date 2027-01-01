@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Bunker.AI Live Mirror-Dial Chain</title>
+<style>
+  body { margin: 0; font-family: system-ui, sans-serif; background: #072219; color: #f6e3a8; display: flex; gap: 28px; padding: 28px; align-items: flex-start; flex-wrap: wrap; }
+  svg { width: 440px; height: 440px; flex-shrink: 0; }
+  .feed { flex: 1; min-width: 300px; max-height: 440px; overflow-y: auto; background: #0b3124; border: 2px solid #c9a24b; border-radius: 12px; padding: 16px; }
+  .entry { border-bottom: 1px solid #1f5440; padding: 8px 0; font-size: 13px; }
+  .badge { display: inline-block; padding: 2px 7px; border-radius: 99px; background: #c9a24b; color: #072219; font-weight: 700; margin-right: 6px; }
+  .hash { font-family: monospace; font-size: 11px; color: #9ad1ba; word-break: break-all; }
+</style>
+</head>
+<body>
+  <svg id="dial" viewBox="0 0 440 440">
+    <circle cx="220" cy="220" r="208" fill="#0b3124" stroke="#d4af52" stroke-width="10" />
+    <circle cx="220" cy="220" r="134" fill="#072219" stroke="#b38c36" stroke-width="2" />
+    <text x="220" y="216" text-anchor="middle" fill="#e6c46b" font-size="16" font-weight="700">BUNKER.AI</text>
+    <text id="status" x="220" y="238" text-anchor="middle" fill="#9ad1ba" font-size="12">CYCLE 1 · READY</text>
+  </svg>
+  <div class="feed">
+    <h3 style="margin-top:0">Live Hash-Chained Verdicts</h3>
+    <div id="list"></div>
+  </div>
+<script>
+  const svg = document.getElementById("dial");
+  const ns = "http://w3.org";
+  const nodes = {};
+  for (let s = 0; s < 24; s++) {
+    const inner = s < 12;
+    const angle = ((s % 12) * 30 - 90) * Math.PI / 180;
+    const r = inner ? 100 : 170;
+    const x = 220 + r * Math.cos(angle);
+    const y = 220 + r * Math.sin(angle);
+    const hh = String(s).padStart(2, "0");
+    const t = document.createElementNS(ns, "text");
+    t.setAttribute("x", x);
+    t.setAttribute("y", y + 4);
+    t.setAttribute("text-anchor", "middle");
+    t.setAttribute("fill", "#89a89a");
+    t.setAttribute("font-size", inner ? "11" : "13");
+    t.textContent = `${hh}:${hh}`;
+    svg.appendChild(t);
+    nodes[s] = t;
+  }
+
+  function render(item) {
+    Object.values(nodes).forEach(el => { el.setAttribute("fill", "#89a89a"); el.setAttribute("font-weight", "400"); });
+    const active = nodes[item.dial.slot];
+    if (active) { active.setAttribute("fill", "#ffe48a"); active.setAttribute("font-weight", "700"); }
+    document.getElementById("status").textContent = `CYCLE ${item.dial.cycle} · ${item.dial.dial_code}`;
+    const div = document.createElement("div");
+    div.className = "entry";
+    div.innerHTML = `<span class="badge">C${item.dial.cycle} ${item.dial.dial_code}</span>
+      <strong>${item.verdict}</strong> · KES ${item.amount_kes} · Prior: ${item.comparison.prior_count}
+      <div>Flags: ${item.comparison.flags.join(", ")}</div>
+      <div class="hash">prev: ${item.prev_hash.slice(0, 16)}… → hash: ${item.entry_hash.slice(0, 16)}…</div>`;
+    document.getElementById("list").prepend(div);
+  }
+
+  fetch("/v1/ledger/recent").then(r => r.json()).then(rows => rows.forEach(render));
+  const es = new EventSource("/v1/ledger/stream");
+  es.onmessage = e => render(JSON.parse(e.data));
+</script>
+</body>
+</html>
