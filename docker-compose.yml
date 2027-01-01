@@ -1,0 +1,73 @@
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD}"]
+    networks:
+      - verifier_net
+
+  verifier-service:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - .:/app:ro
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements-verifier.txt &&
+             uvicorn verifier_service:app --host 0.0.0.0 --port 8000"
+    environment:
+      REDIS_URL: "redis://:${REDIS_PASSWORD}@redis:6379/0"
+      AGENT_URL: "http://agent-service:8001/internal/triage"
+      LEDGER_URL: "http://bunker-ledger:8002/v1/ledger/append"
+    read_only: true
+    tmpfs:
+      - /tmp
+    expose:
+      - "8000"
+    networks:
+      - verifier_net
+      - agent_link
+
+  agent-service:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - .:/app:ro
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements-agent.txt &&
+             uvicorn agent_service:app --host 0.0.0.0 --port 8001"
+    environment:
+      LLM_API_KEY: "${LLM_API_KEY}"
+      LLM_BASE_URL: "${LLM_BASE_URL:-https://openai.com}"
+      LLM_MODEL: "${LLM_MODEL:-gpt-4o-mini}"
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks:
+      - agent_link
+
+  bunker-ledger:
+    image: python:3.12-slim
+    working_dir: /app
+    volumes:
+      - .:/app:ro
+      - ledger_data:/data
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements-ledger.txt &&
+             uvicorn bunker_chain_ledger:app --host 0.0.0.0 --port 8002"
+    environment:
+      LEDGER_DB_PATH: "/data/bunker_chain.db"
+    read_only: true
+    tmpfs:
+      - /tmp
+    expose:
+      - "8002"
+    networks:
+      - agent_link
+
+volumes:
+  ledger_data:
+
+networks:
+  verifier_net:
+    internal: true
+  agent_link:
+    internal: false
